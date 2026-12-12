@@ -57,6 +57,8 @@ type ruleset struct {
 	DefaultRule  uint64
 	// Throttles are the throttled Devices, by address (ADR 0010).
 	Throttles []throttle
+	// Pins are the pinned ordinary Devices and their Exit's mark (ADR 0016).
+	Pins []pin
 	// TransitIfaces are the instances of Links to neighbouring Bridges,
 	// whose traffic this Bridge carries on as transit.
 	TransitIfaces []string
@@ -91,6 +93,14 @@ func limitName(dir string, addr netip.Addr) string {
 	return dir + "_" + strings.ReplaceAll(addr.String(), ".", "_")
 }
 
+// pin sends one ordinary Device's traffic to one Exit's Link (ADR 0016).
+// Mark is the Link's mark while a direct Link to the Exit is eligible, and
+// the drop mark otherwise, so the Device's traffic is dropped.
+type pin struct {
+	Addr netip.Addr
+	Mark uint32
+}
+
 type nftRule struct {
 	ID       uint64
 	Elements []string
@@ -121,6 +131,20 @@ func render(r ruleset) string {
 			}
 			w("\tmap dev_%d { type ipv4_addr : mark; elements = { %s } }", rule.ID, bucketElements(rule.Device))
 			w("\tmap tr_%d { type ipv4_addr : mark; elements = { %s } }", rule.ID, bucketElements(rule.Transit))
+		}
+		// Pinned Devices (ADR 0016): the set of their addresses, and each
+		// one's Exit mark. Empty when no Device is pinned.
+		var pinAddrs, pinMarks []string
+		for _, p := range r.Pins {
+			pinAddrs = append(pinAddrs, p.Addr.String())
+			pinMarks = append(pinMarks, fmt.Sprintf("%s : %#x", p.Addr, p.Mark))
+		}
+		if len(r.Pins) > 0 {
+			w("\tset pin_addrs { type ipv4_addr; elements = { %s } }", strings.Join(pinAddrs, ", "))
+			w("\tmap pin_marks { type ipv4_addr : mark; elements = { %s } }", strings.Join(pinMarks, ", "))
+		} else {
+			w("\tset pin_addrs { type ipv4_addr; }")
+			w("\tmap pin_marks { type ipv4_addr : mark; }")
 		}
 		// Metering: bytes per Device address per candidate mark.
 		w("\tset usage_up { type ipv4_addr . mark; flags dynamic; size 65536; }")
@@ -166,6 +190,14 @@ func render(r ruleset) string {
 	if r.Bridge {
 		// IPv6 is black-holed (ADR 0003).
 		w("\t\tiifname %q meta nfproto ipv6 drop", DeviceIface)
+		// A pinned Device goes to its Exit ahead of every Rule (ADR 0016).
+		// Its mark is the drop mark while the Exit is down, so the
+		// packet has no route and is dropped.
+		// pin_addrs holds the pinned Devices' addresses. Only those match,
+		// and pin_marks gives each one its Exit's mark.
+		if len(r.Pins) > 0 {
+			w("\t\tiifname %q ip saddr @pin_addrs counter meta mark set ip saddr map @pin_marks accept", DeviceIface)
+		}
 		// The Abroad Rule takes its Devices' traffic ahead of everything,
 		// DoT included (ADR 0014).
 		for _, rule := range r.Rules {

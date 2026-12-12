@@ -71,6 +71,9 @@ type Device struct {
 	// Abroad is set on an Abroad Device; UserAbroad while its User has the
 	// abroad permission (ADR 0014).
 	Abroad, UserAbroad bool
+	// Exit is the Node an ordinary Device's traffic is pinned to, empty for
+	// automatic path selection (ADR 0016). Abroad Devices are never pinned.
+	Exit string
 }
 
 // CreateDevice adds a Device on the next unused address of the pool.
@@ -104,7 +107,7 @@ func (s *Store) RevokeDevice(ctx context.Context, id string) error {
 // Devices returns every Device with its User's status.
 func (s *Store) Devices(ctx context.Context) ([]Device, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT d.id, coalesce(d.user_id, ''), d.name, coalesce(d.public_key, ''), d.address,
-		d.revoked_at IS NOT NULL, coalesce(u.suspended_at IS NOT NULL, 0), d.abroad, coalesce(u.abroad, 0)
+		d.revoked_at IS NOT NULL, coalesce(u.suspended_at IS NOT NULL, 0), d.abroad, coalesce(u.abroad, 0), coalesce(u.exit_node_id, '')
 		FROM devices d LEFT JOIN users u ON u.id = d.user_id ORDER BY d.address`)
 	if err != nil {
 		return nil, err
@@ -114,7 +117,7 @@ func (s *Store) Devices(ctx context.Context) ([]Device, error) {
 	for rows.Next() {
 		var d Device
 		var addr string
-		if err := rows.Scan(&d.ID, &d.UserID, &d.Name, &d.PublicKey, &addr, &d.Revoked, &d.UserSuspended, &d.Abroad, &d.UserAbroad); err != nil {
+		if err := rows.Scan(&d.ID, &d.UserID, &d.Name, &d.PublicKey, &addr, &d.Revoked, &d.UserSuspended, &d.Abroad, &d.UserAbroad, &d.Exit); err != nil {
 			return nil, err
 		}
 		d.Address = netip.MustParseAddr(addr)

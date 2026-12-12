@@ -27,16 +27,19 @@ type Account struct {
 	TOTPPending  string
 	// Abroad is the permission to hold Abroad Devices (ADR 0014).
 	Abroad bool
+	// ExitNodeID pins the User's ordinary Devices to one Exit; empty is
+	// automatic path selection (ADR 0016).
+	ExitNodeID string
 	QuotaSetting
 }
 
 const accountColumns = `id, handle, suspended_at IS NOT NULL, is_admin, device_cap, coalesce(password_hash, ''),
-	coalesce(totp_secret, ''), coalesce(totp_pending, ''), abroad, quota, coalesce(slow_rate, 0)`
+	coalesce(totp_secret, ''), coalesce(totp_pending, ''), abroad, quota, coalesce(slow_rate, 0), coalesce(exit_node_id, '')`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var a Account
 	err := row.Scan(&a.ID, &a.Handle, &a.Suspended, &a.Admin, &a.DeviceCap, &a.PasswordHash, &a.TOTPSecret, &a.TOTPPending,
-		&a.Abroad, &a.Quota, &a.SlowRate)
+		&a.Abroad, &a.Quota, &a.SlowRate, &a.ExitNodeID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
@@ -100,6 +103,16 @@ func (s *Store) ConfirmTOTP(ctx context.Context, id string) error {
 // ClearTOTP turns TOTP off.
 func (s *Store) ClearTOTP(ctx context.Context, id string) error {
 	return s.setUser(ctx, id, `totp_secret = NULL, totp_pending = NULL`)
+}
+
+// SetUserExit pins a User's ordinary Devices to the Exit Node with id
+// exitID, or unpins them when exitID is empty (ADR 0016).
+func (s *Store) SetUserExit(ctx context.Context, id, exitID string) error {
+	var v any
+	if exitID != "" {
+		v = exitID
+	}
+	return s.setUser(ctx, id, `exit_node_id = ?`, v)
 }
 
 // SetDeviceCap sets how many active Devices a User may have.

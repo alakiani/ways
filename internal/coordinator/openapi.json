@@ -1431,6 +1431,17 @@
         ],
         "type": "object"
       },
+      "SetExit": {
+        "properties": {
+          "exit_node_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "exit_node_id"
+        ],
+        "type": "object"
+      },
       "SetInfo": {
         "properties": {
           "additions": {
@@ -1709,6 +1720,9 @@
           },
           "device_count": {
             "type": "integer"
+          },
+          "exit_node_id": {
+            "type": "string"
           },
           "handle": {
             "type": "string"
@@ -2982,6 +2996,60 @@
           }
         ],
         "summary": "A User's Devices"
+      }
+    },
+    "/v1/admin/users/{id}/exit": {
+      "post": {
+        "description": "Admins only, with a session that proved TOTP.",
+        "operationId": "postAdminUsersIdExit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetExit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Pin a User's ordinary Devices to one Exit, traffic dropped while it is down; an empty exit_node_id unpins them"
       }
     },
     "/v1/admin/users/{id}/quota": {

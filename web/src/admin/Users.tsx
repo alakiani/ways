@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Checkbox, Group, NativeSelect, Table, Text, TextInput } from "@mantine/core";
 import { api, type Me } from "../api/client";
-import { typedConfirm, type UserInfo } from "./api";
+import { typedConfirm, type NodeTile, type UserInfo } from "./api";
 import { byQuotaShare, gbField, mbits, parseGB, periodText, rateOf, renews } from "./quota";
 import { ListTable, Screen, Shown, Status } from "./ui";
 
@@ -12,11 +12,19 @@ import { ListTable, Screen, Shown, Status } from "./ui";
 // abroad permission lets a User hold Abroad Devices (ADR 0014).
 export function UsersScreen({ self }: { self: Me }) {
   const [users, setUsers] = useState<UserInfo[]>([]);
+  const [exits, setExits] = useState<NodeTile[]>([]);
   const [link, setLink] = useState("");
   const load = () => api.GET("/v1/admin/users").then(({ data }) => setUsers((data ?? []).sort(byQuotaShare)));
   useEffect(() => {
     load();
+    // Only Exits can be pinned to (ADR 0016).
+    api.GET("/v1/admin/nodes").then(({ data }) => setExits((data ?? []).filter((n) => n.roles.includes("exit"))));
   }, []);
+  // Pins a User's ordinary Devices to one Exit, or unpins them with "" (ADR 0016).
+  const setExit = async (u: UserInfo, exit_node_id: string) => {
+    await api.POST("/v1/admin/users/{id}/exit", { params: { path: { id: u.id } }, body: { exit_node_id } });
+    load();
+  };
   const p = (id: string) => ({ params: { path: { id } } });
   // Saves a User's Quota and running-out setting with one of them changed.
   // Slow without a rate yet starts at 1 Mbit/s.
@@ -39,6 +47,7 @@ export function UsersScreen({ self }: { self: Me }) {
             <Table.Th>Status</Table.Th>
             <Table.Th>Devices</Table.Th>
             <Table.Th title="May hold Abroad Devices, whose traffic all leaves through a domestic Exit">Abroad</Table.Th>
+            <Table.Th title="The Exit this User's ordinary Devices leave through; traffic is dropped while it is down">Exit</Table.Th>
             <Table.Th>This period</Table.Th>
             <Table.Th>Quota</Table.Th>
             <Table.Th>Running out</Table.Th>
@@ -100,6 +109,17 @@ export function UsersScreen({ self }: { self: Me }) {
                     await api.POST("/v1/admin/users/{id}/abroad", { ...p(u.id), body: { abroad } });
                     load();
                   }}
+                />
+              </Table.Td>
+              <Table.Td>
+                <NativeSelect
+                  className="cell-select"
+                  size="xs"
+                  value={u.exit_node_id ?? ""}
+                  aria-label="Exit"
+                  data-testid={`exit-${u.handle}`}
+                  onChange={(e) => setExit(u, e.target.value)}
+                  data={[{ value: "", label: "Automatic" }, ...exits.map((n) => ({ value: n.id, label: n.name }))]}
                 />
               </Table.Td>
               <Table.Td className="period">{periodText(u)}</Table.Td>

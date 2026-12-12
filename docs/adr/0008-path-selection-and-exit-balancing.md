@@ -93,7 +93,7 @@ Worked example, one Bridge, default Rule:
 ## Not in phase one
 
 - Routing protocols. Babel stays the phase-two option the research named.
-- Admin weights or preferences for particular Exits.
+- Admin weights or preferences for particular Exits. *(Amended by [ADR 0016](0016-user-exit-pin.md): an Admin may pin one User's ordinary Devices to one Exit, with traffic dropped while it is down. Balancing is unchanged for every other User.)*
 - Time-of-day logic.
 - Balancing Devices across Bridges by traffic. Bridge load stays with the rotation of Endpoint Slots (ADR 0005).
 

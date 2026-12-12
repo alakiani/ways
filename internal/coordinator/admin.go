@@ -328,6 +328,35 @@ func (c *Coordinator) adminNode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
+// adminSetExit pins a User's ordinary Devices to one Exit, or unpins them
+// with an empty exit_node_id (ADR 0016). The Node must hold the Exit Role.
+func (c *Coordinator) adminSetExit(w http.ResponseWriter, r *http.Request) {
+	a, ok := c.target(w, r)
+	if !ok {
+		return
+	}
+	var req protocol.SetExit
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.ExitNodeID != "" {
+		n, err := c.store.Node(r.Context(), req.ExitNodeID)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusBadRequest, "no such Node")
+			return
+		}
+		if err != nil {
+			c.internalError(w, err)
+			return
+		}
+		if !slices.Contains(n.Roles, protocol.RoleExit) {
+			writeError(w, http.StatusBadRequest, n.Name+" is not an Exit")
+			return
+		}
+	}
+	c.afterUserChange(w, r, a.ID, c.store.SetUserExit(r.Context(), a.ID, req.ExitNodeID))
+}
+
 func (c *Coordinator) adminEditNode(w http.ResponseWriter, r *http.Request) {
 	var req protocol.NodeEdit
 	if !decode(w, r, &req) {

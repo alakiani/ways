@@ -164,6 +164,11 @@ func (c *Coordinator) bridgeState(ctx context.Context, quota map[string]quotaSta
 		if st == StateThrottled {
 			dev.Rate = quota[d.UserID].rate
 		}
+		// A pinned ordinary Device leaves through its User's Exit (ADR 0016).
+		// Abroad Devices keep the Abroad Rule, so they are never pinned.
+		if !d.Abroad && d.Exit != "" {
+			dev.Exit = d.Exit
+		}
 		b.Devices = append(b.Devices, dev)
 	}
 

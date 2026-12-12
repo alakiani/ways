@@ -126,6 +126,10 @@ _Avoid_: Bonus, extra data, credit
 An addition to the current Quota Period that brings the User back to a full Quota: the Quota minus what they may still use, never less than zero, fixed when it is recorded. Recorded Usage stays as it was; only what the User may still use changes.
 _Avoid_: Clear, zero, wipe
 
+**Exit Pin**:
+An Admin's choice that all of a User's ordinary Devices leave through one Exit, dropping their traffic while it is down rather than moving it. Abroad Devices are never pinned.
+_Avoid_: Fixed Exit, sticky Exit, preferred Exit
+
 **Refill**:
 A Reset an Admin gives a User to hold and redeem themselves, until it expires. A User may hold several, and they carry across Quota Periods until redeemed or expired.
 _Avoid_: Voucher, token, coupon, reset button

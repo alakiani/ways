@@ -181,12 +181,21 @@ type UserInfo struct {
 	Rate       uint64     `json:"rate,omitempty"` // when slow: bytes per second
 	Refills    int        `json:"refills"`        // Refills held: not redeemed and not expired
 	Abroad     bool       `json:"abroad"`         // may hold Abroad Devices (ADR 0014)
+	// ExitNodeID is the Exit the User's ordinary Devices are pinned to; empty
+	// means automatic path selection (ADR 0016).
+	ExitNodeID string `json:"exit_node_id,omitempty"`
 }
 
 // SetAbroad gives a User the abroad permission or takes it away. Taking it
 // away cuts their Abroad Devices off without revoking them (ADR 0014).
 type SetAbroad struct {
 	Abroad bool `json:"abroad"`
+}
+
+// SetExit pins a User's ordinary Devices to one Exit, or unpins them with an
+// empty ExitNodeID so path selection is automatic again (ADR 0016).
+type SetExit struct {
+	ExitNodeID string `json:"exit_node_id"`
 }
 
 // RunningOut is what happens to a User's Devices once they have used up

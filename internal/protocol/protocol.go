@@ -140,6 +140,10 @@ type Device struct {
 	// Rate, set only while the Device is throttled, is what the Bridge
 	// holds it to: bytes per second of inner traffic, each way (ADR 0010).
 	Rate uint64 `json:"rate,omitempty"`
+	// Exit, set only on a pinned Device, is the Node its traffic must leave
+	// through; when no direct Link to it is eligible, the traffic is
+	// dropped, never sent another way (ADR 0016).
+	Exit string `json:"exit,omitempty"`
 }
 
 // Fallback is what a Rule does when no candidate can carry it.

@@ -62,6 +62,20 @@ try {
   if (await page.locator("[data-testid=user-nima]").getByRole("button", { name: "Reset now" }).count())
     throw new Error("an unlimited User offers Reset now");
 
+  step("users: pin a User to an Exit, then unpin");
+  // Every User starts automatic; the choice lists the Exits, by name (ADR 0016).
+  const exit = page.locator("[data-testid=exit-sara]");
+  if ((await exit.inputValue()) !== "") throw new Error("sara starts pinned");
+  const options = await exit.locator("option").allTextContents();
+  if (options[0] !== "Automatic" || options.length < 2) throw new Error(`Exit choices ${options}`);
+  const pinned = page.waitForResponse((r) => r.url().includes("/v1/admin/users/") && r.url().endsWith("/exit") && r.request().method() === "POST");
+  await exit.selectOption({ index: 1 });
+  if ((await pinned).status() !== 200) throw new Error("pinning sara failed");
+  await exit.waitFor();
+  const unpinned = page.waitForResponse((r) => r.url().includes("/v1/admin/users/") && r.url().endsWith("/exit") && r.request().method() === "POST");
+  await exit.selectOption("");
+  if ((await unpinned).status() !== 200) throw new Error("unpinning sara failed");
+
   step("users: suspend, resume, cap, recovery Invite, delete");
   const user = page.locator("[data-testid=user-maryam]");
   await user.getByRole("button", { name: "Suspend" }).click();

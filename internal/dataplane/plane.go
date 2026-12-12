@@ -83,7 +83,9 @@ type Plane struct {
 	dev, tr map[uint64]*bucketState
 	avail   map[string]*availability
 	applied map[string][buckets]string // nft map name -> buckets in force
-	paths   []protocol.RuleHealth
+	// pinned are the pinned Devices and the marks in force for them (ADR 0016).
+	pinned []pin
+	paths  []protocol.RuleHealth
 	// views are each Rule's candidates for this Bridge's own Devices, as
 	// the last step weighed them, for /metrics.
 	views   map[uint64][]candidateView
@@ -175,6 +177,7 @@ func (p *Plane) Apply(ctx context.Context, st protocol.State) error {
 		}
 		rs.ResolverAddr = addr.Addr().String()
 		rs.Throttles = throttles(b.Devices)
+		rs.Pins = p.pins()
 		dev, tr := p.computePaths()
 		for _, r := range b.AllRules() {
 			if r.Source != "" {
@@ -205,6 +208,7 @@ func (p *Plane) Apply(ctx context.Context, st protocol.State) error {
 		return err
 	}
 	p.meter.reset()
+	p.pinned = rs.Pins
 	clear(p.applied)
 	for _, r := range rs.Rules {
 		p.applied[fmt.Sprintf("dev_%d", r.ID)] = r.Device
@@ -395,6 +399,71 @@ func (p *Plane) syncRules(ctx context.Context) (int, error) {
 	return added, nil
 }
 
+// pins returns the snapshot's pinned Devices with the mark each must use
+// now (ADR 0016). A Device whose Exit has no direct Link that is up and
+// reports egress OK gets the drop mark, so its traffic is dropped rather
+// than sent another way. Call with mu held.
+func (p *Plane) pins() []pin {
+	b := p.st.Bridge
+	if b == nil {
+		return nil
+	}
+	links := p.cfg.Links.LinkStatus()
+	var out []pin
+	for _, d := range b.Devices {
+		if d.Exit == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(d.Address)
+		if err != nil || !prefix.Addr().Is4() {
+			continue
+		}
+		mark := uint32(dropMark)
+		for _, l := range links {
+			if l.Peer.ID == d.Exit && slices.Contains(l.Peer.Roles, protocol.RoleExit) && l.Up && l.PeerEgressOK {
+				mark = linkMark(l.ID)
+				break
+			}
+		}
+		out = append(out, pin{Addr: prefix.Addr(), Mark: mark})
+	}
+	slices.SortFunc(out, func(a, b pin) int { return a.Addr.Compare(b.Addr) })
+	return out
+}
+
+// pinUpdates is the nft transaction that moves pinned Devices whose Exit's
+// mark changed since the last one, one atomic change with the bucket moves.
+func pinUpdates(old, now []pin) string {
+	prev := map[netip.Addr]uint32{}
+	for _, p := range old {
+		prev[p.Addr] = p.Mark
+	}
+	next := map[netip.Addr]uint32{}
+	for _, p := range now {
+		next[p.Addr] = p.Mark
+	}
+	var b strings.Builder
+	// A Device no longer pinned leaves both objects.
+	for _, p := range old {
+		if _, ok := next[p.Addr]; !ok {
+			fmt.Fprintf(&b, "delete element inet ways pin_marks { %s }\n", p.Addr)
+			fmt.Fprintf(&b, "delete element inet ways pin_addrs { %s }\n", p.Addr)
+		}
+	}
+	for _, p := range now {
+		m, ok := prev[p.Addr]
+		switch {
+		case !ok:
+			fmt.Fprintf(&b, "add element inet ways pin_addrs { %s }\n", p.Addr)
+			fmt.Fprintf(&b, "add element inet ways pin_marks { %s : %#x }\n", p.Addr, p.Mark)
+		case m != p.Mark:
+			fmt.Fprintf(&b, "delete element inet ways pin_marks { %s }\n", p.Addr)
+			fmt.Fprintf(&b, "add element inet ways pin_marks { %s : %#x }\n", p.Addr, p.Mark)
+		}
+	}
+	return b.String()
+}
+
 // computePaths steps every Rule's buckets and returns them resolved, for
 // Devices and for transit. Call with mu held.
 func (p *Plane) computePaths() (dev, tr map[uint64][buckets]string) {
@@ -505,6 +574,9 @@ func (p *Plane) syncPaths(ctx context.Context) {
 			next[name] = assign
 		}
 	}
+	// Pinned Devices follow their Exit's health in the same transaction (ADR 0016).
+	now := p.pins()
+	b.WriteString(pinUpdates(p.pinned, now))
 	if b.Len() == 0 {
 		return
 	}
@@ -513,6 +585,7 @@ func (p *Plane) syncPaths(ctx context.Context) {
 		return
 	}
 	p.applied = next
+	p.pinned = now
 }
 
 // Report adds bucket shares per candidate per Rule, and usage, to a
